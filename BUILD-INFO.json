@@ -1,0 +1,48 @@
+{
+  "hardware_target": "Raspberry Pi 5",
+  "architecture": "aarch64",
+  "kali_release": "2026.3",
+  "kali_source_url": "https://kali.download/arm-images/kali-2026.3/kali-linux-2026.3-raspberry-pi-arm64.img.xz",
+  "kali_source_sha256": "85906ae2758c9cc969553579161ff80bbac1130701b24bc375e6100b73ee4843",
+  "tailscale_version": "1.104.7",
+  "tailscale_source_sha256": "d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484",
+  "vpnctl_language": "C++17",
+  "compiler": "Zig 0.17.1 / Clang",
+  "compile_command": "zig c++ -std=c++17 -O2 -s -target aarch64-linux-musl -static -Ithird_party src/main.cpp -o vpnctl",
+  "vpnctl_source_sha256": "6c63060e6be906d6f03a6333641d426b38669de28938d80cb9d24b4a875afd27",
+  "vpnctl_arm64_sha256": "7296154abd3e68f9e5fa33a6926242c9d8db7ec35645ea24906fd88a39eec04a",
+  "hardware_boot_tested": false,
+  "network_throughput_tested": false,
+  "embedded_tailnet_credentials": false,
+  "build_date_utc": "2026-11-29T15:22:26.071334+00:00",
+  "image_filename": "kali-2026.3-pi5-tailscale-cpp-arm64.img.xz",
+  "image_compressed_bytes": 3424472400,
+  "image_uncompressed_bytes": 15925248000,
+  "image_sha256": "2f9470006995c3091aad92c30f4d1d57d969efb1c2063b7a66449e3d675812d3",
+  "uncompressed_image_sha256": "3b0e6baeec71d78888aee2d603dc54d8f99bf88cbed44826b8a87a7757613fd5",
+  "checks": {
+    "official_base_sha256_verified": true,
+    "tailscale_archive_sha256_verified": true,
+    "cpp_native_contract_tests_passed": true,
+    "static_aarch64_elf_verified": true,
+    "pi5_16k_page_elf_segment_alignment_verified": true,
+    "payload_files_byte_verified": true,
+    "ext4_e2fsck_readonly_passed": true,
+    "complete_xz_decode_integrity_passed": true,
+    "decompressed_image_matches_patched_root_and_unchanged_other_bytes": true,
+    "hardware_boot_tested": false,
+    "real_network_throughput_tested": false
+  },
+  "partitions": [
+    {
+      "type": 12,
+      "offset": 1048576,
+      "size": 267386880
+    },
+    {
+      "type": 131,
+      "offset": 268435456,
+      "size": 15656812544
+    }
+  ]
+}
