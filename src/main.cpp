@@ -98,7 +98,7 @@ json route_match(const json& match) {
     return result;
 }
 json compile(const json& config, const std::string& private_key, const std::string& override_mode = "") {
-    fields(config, {"mode", "core", "listen", "wireguard", "routing", "dns", "direct_interface"}, "config");
+    fields(config, {"mode", "core", "listen", "wireguard", "routing", "dns", "direct_interface", "tls_proxy", "transport"}, "config");
     key(private_key, "private key");
     const auto mode = override_mode.empty() ? config.value("mode", "vpn") : override_mode;
     require(mode == "vpn" || mode == "proxy", "Mode must be vpn or proxy");
@@ -123,7 +123,9 @@ json compile(const json& config, const std::string& private_key, const std::stri
     const auto final = action(routing.value("default", "vpn"));
     require(final != "block", "Default route must be vpn or direct");
     const auto dns = config.value("dns", json::object());
-    fields(dns, {"vpn_server", "direct_server"}, "dns");
+    fields(dns, {"vpn_server", "direct_server", "vpn_transport"}, "dns");
+    const auto dns_transport = dns.value("vpn_transport", "tcp");
+    require(dns_transport == "tcp" || dns_transport == "udp", "dns.vpn_transport must be tcp or udp");
     for (const auto& k : {"vpn_server", "direct_server"}) {
         const auto s = dns.value(k, "1.1.1.1");
         in_addr ip{};
@@ -144,8 +146,30 @@ json compile(const json& config, const std::string& private_key, const std::stri
         endpoint_config["bind_interface"] = interface;
         direct["bind_interface"] = interface;
     }
-    output["endpoints"] = json::array({endpoint_config});
     output["outbounds"] = json::array({direct});
+    const auto transport = config.value("transport", config.contains("tls_proxy") ? "tls" : "wireguard");
+    require(transport == "tls" || transport == "wireguard", "transport must be tls or wireguard");
+    if (transport == "tls") {
+        require(config.contains("tls_proxy"), "TLS transport requires tls_proxy connection parameters");
+        const auto& tls = config.at("tls_proxy");
+        fields(tls, {"port", "server_name", "password", "certificate"}, "tls_proxy");
+        const auto password = tls.at("password").get<std::string>();
+        require(password.size() >= 32 && password.size() <= 256 &&
+                std::all_of(password.begin(), password.end(), [](unsigned char c){ return c >= 33 && c <= 126; }),
+                "TLS transport password must contain 32-256 printable ASCII characters");
+        const auto certificate = tls.at("certificate").get<std::string>();
+        require(certificate.size() <= 16384 && certificate.find("-----BEGIN CERTIFICATE-----") != std::string::npos &&
+                certificate.find("-----END CERTIFICATE-----") != std::string::npos && certificate.find("PRIVATE KEY") == std::string::npos,
+                "TLS transport requires a public PEM certificate");
+        const auto name = tls.value("server_name", server);
+        require(!name.empty() && name.size() <= 253 &&
+                name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == std::string::npos,
+                "Invalid TLS server_name");
+        json secure = {{"type", "trojan"}, {"tag", "vpn"}, {"server", server}, {"server_port", port(tls.value("port", json(443)))},
+            {"password", password}, {"tls", {{"enabled", true}, {"server_name", name}, {"min_version", "1.2"}, {"certificate", certificate}}}};
+        if (!interface.empty()) secure["bind_interface"] = interface;
+        output["outbounds"].push_back(secure);
+    } else output["endpoints"] = json::array({endpoint_config});
     if (mode == "proxy") {
         const auto listen = config.value("listen", json::object());
         fields(listen, {"address", "port"}, "listen");
@@ -189,7 +213,7 @@ json compile(const json& config, const std::string& private_key, const std::stri
     output["route"] = {{"rules", rules}, {"final", final}, {"auto_detect_interface", true},
         {"default_domain_resolver", {{"server", final == "vpn" ? "dns-vpn" : "dns-direct"}, {"strategy", "ipv4_only"}}}};
     output["dns"] = {{"servers", json::array({
-        {{"type", "udp"}, {"tag", "dns-vpn"}, {"server", dns.value("vpn_server", "1.1.1.1")}, {"detour", "vpn"}},
+        {{"type", dns_transport}, {"tag", "dns-vpn"}, {"server", dns.value("vpn_server", "1.1.1.1")}, {"detour", "vpn"}},
         {{"type", "udp"}, {"tag", "dns-direct"}, {"server", dns.value("direct_server", "1.1.1.1")}, {"detour", "direct"}}})},
         {"rules", dns_rules}, {"final", final == "vpn" ? "dns-vpn" : "dns-direct"}, {"strategy", "ipv4_only"}};
     return output;
@@ -271,7 +295,7 @@ int execute(const Strings& args) {
 int app(int argc, char** argv) {
     std::string command = argc > 1 ? argv[1] : "help";
     if (command == "help" || command == "--help") {
-        std::cout << "Pure VPN 3.0 (C++17)\n"
+        std::cout << "Pure VPN 3.1.0 (C++17)\n"
                   << "  pvpn menu --config config.json\n"
                   << "  pvpn check --config config.json [--mode vpn|proxy]\n"
                   << "  pvpn run --config config.json --mode proxy\n"

@@ -1,13 +1,16 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "controller_language": "C++17",
-  "tunnel": "WireGuard",
+  "tunnel": [
+    "WireGuard UDP",
+    "Trojan over TLS"
+  ],
   "core": "sing-box 1.14.7",
   "core_revision": "36c518d82febfc36a2ce65ab5557ab14948e9afa",
   "tailscale_required": false,
-  "cpp_source_sha256": "dbf5a55d8fae20f8a7680c7f2c1cbfe1f4916e7e9df032f78642901389e7a983",
-  "macos_arm64_sha256": "54f1c4c235b51446391b60955afd4e75e1a5cd8593dc2b950933cdcf691adb14",
-  "linux_arm64_sha256": "e60d0d8b923b52cac5fdf505cc4b8835cdd430ee07f87088edc13b01d82efe37",
+  "cpp_source_sha256": "1569762bfdeab29ab5d58a461989a4af9fb2be96b888110d9ad6bed1c577d370",
+  "macos_arm64_sha256": "8a0f4586ac246d7e4c8febc60107df5f01af651fbf19ada6780e97275eccf6ea",
+  "linux_arm64_sha256": "dcfef4a0aeaa7e6b22180a74cb38bf3354e79ad120646b5a8757d29b1101c446",
   "tests": {
     "macos_cpp_contracts": "passed",
     "vpn_core_config_validation": "passed",
@@ -24,13 +27,44 @@
     "unexpected_core_exit_restarts": "passed",
     "unauthorized_user_socket_access": "denied",
     "unsupported_ipc_command": "rejected",
-    "tun_confirmation_cancel": "passed_without_route_change"
+    "tun_confirmation_cancel": "passed_without_route_change",
+    "tls_and_wireguard_core_config_validation": "passed_for_proxy_and_tun",
+    "tls_password_rejection": "passed",
+    "tls_wrong_name_rejection": "passed",
+    "tls_untrusted_certificate_rejection": "passed",
+    "tls_remote_lan_route": "passed",
+    "local_lan_direct_bypass": "passed",
+    "gui_transport_switch": "passed_tls_and_wireguard",
+    "gui_tls_proxy_detection": "passed_cloudflare_first_byte_1818ms_one_prior_timeout",
+    "dns_tcp_vs_udp": "tcp_3_of_3_queries_returned_udp_1_of_3_within_4_seconds",
+    "server_cleanup_and_services": "passed_tls_and_portmap_active_no_experimental_packet_duplication"
   },
   "core_archive_sha256": "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b",
   "core_executable_sha256": "853239687e4ed26465a6358542f2119183b26b491fb798435297b10417ca470f",
   "gui": "Native AppKit / Objective-C++",
   "backend": "C++17 launchd service, authorized Unix socket",
-  "gui_source_sha256": "e000f8f19a562742dbd01b93e7d9feeb1bee740f2ec29a19a00713c8aa3c5790",
-  "service_source_sha256": "95f64f0cd75e9728dcfcaaa46bc2d0e2fbd79345888e56f99dc7950095e90ace",
-  "macos_deployment_target": "13.0"
+  "gui_source_sha256": "73c65b26ee0a099c91f4912d85f319887c46471069a4b1087f2c32ad65fdbb53",
+  "service_source_sha256": "ae10a71943cbd62df1802311d9e6c021e0264ad0c7e9464958d449044bc37a8a",
+  "macos_deployment_target": "13.0",
+  "linux_core_archive_sha256": "281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a",
+  "measurements": {
+    "wireguard_udp_echo": {
+      "sent": 50,
+      "received": 35,
+      "median_ms": 96.1,
+      "p95_ms": 99.2
+    },
+    "tls_udp_echo": {
+      "sent": 50,
+      "received": 50,
+      "median_ms": 181.1,
+      "p95_ms": 604,
+      "max_ms": 2345.5
+    },
+    "download_1_MiB": {
+      "tls_seconds": 6.925,
+      "wireguard_seconds": 8.186
+    },
+    "limits": "Small samples; game jitter and slow intercontinental path remain; global TUN runtime not activated; Linux CLI not run on Pi."
+  }
 }

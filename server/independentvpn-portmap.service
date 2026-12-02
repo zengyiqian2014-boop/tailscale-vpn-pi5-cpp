@@ -1,0 +1,21 @@
+[Unit]
+Description=Independent VPN renewable TLS port mapping
+After=network-online.target independentvpn-tls.service
+Wants=network-online.target
+Requires=independentvpn-tls.service
+[Service]
+User=pvpn-tls
+Group=pvpn-tls
+ExecStart=/usr/bin/python3 /usr/local/libexec/independentvpn/portmap.py --port 443 --internal-port 443
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+[Install]
+WantedBy=multi-user.target

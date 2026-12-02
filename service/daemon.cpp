@@ -103,6 +103,7 @@ struct Daemon {
     uid_t uid; gid_t gid; std::string username;
     pid_t child=-1; bool desired=false;
     std::string mode="proxy", state="idle", error;
+    std::string proxy_address="127.0.0.1:7890",server_address,transport="wireguard";
     unsigned failures=0; std::chrono::steady_clock::time_point started{},retry{};
     std::unique_ptr<pvpn::Runtime> runtime;
     std::unique_ptr<ServiceLock> lock;
@@ -148,6 +149,20 @@ struct Daemon {
         trusted_core();
         lock=std::make_unique<ServiceLock>(uid,gid);
         const auto config=load();
+        if(mode=="proxy"){
+            auto host=config.at("inbounds").at(0).at("listen").get<std::string>();
+            if(host=="::1")host="[::1]";
+            proxy_address=host+":"+std::to_string(config.at("inbounds").at(0).at("listen_port").get<int>());
+        }
+        if(config.contains("endpoints")){
+            transport="wireguard";
+            const auto& peer=config.at("endpoints").at(0).at("peers").at(0);
+            server_address=peer.at("address").get<std::string>()+":"+std::to_string(peer.at("port").get<int>());
+        }else{
+            transport="tls";
+            const auto& secure=config.at("outbounds").at(1);
+            server_address=secure.at("server").get<std::string>()+":"+std::to_string(secure.at("server_port").get<int>())+" (TLS)";
+        }
         const fs::path folder=fs::path(runpath)/(mode=="vpn"?"system-runtime":"user-runtime");
         runtime=std::make_unique<pvpn::Runtime>(folder,config);
         if(mode=="proxy") chown(runtime->path.c_str(),uid,gid);
@@ -193,7 +208,7 @@ struct Daemon {
     }
     json status() {
         long elapsed=child>0?std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now()-started).count():0;
-        return {{"ok",true},{"state",state},{"running",child>0},{"mode",mode},{"pid",child},{"uptime",elapsed},{"restarts",failures},{"error",error},{"profile",profile}};
+        return {{"ok",true},{"state",state},{"running",child>0},{"mode",mode},{"pid",child},{"uptime",elapsed},{"restarts",failures},{"error",error},{"profile",profile},{"proxy_address",proxy_address},{"server",server_address},{"transport",transport}};
     }
     json handle(const json& request) {
         const auto command=request.at("command").get<std::string>();
