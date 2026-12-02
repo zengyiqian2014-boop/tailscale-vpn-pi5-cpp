@@ -1,6 +1,9 @@
 build/
 .DS_Store
-*.img
-*.img.*
-*.iso
-*.iso.*
+config.json
+*.key
+*.conf
+.pvpn-runtime-*
+.pvpn.lock
+private/
+client/

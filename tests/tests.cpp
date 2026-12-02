@@ -1,35 +1,54 @@
-#define VPNCTL_TESTING
+#define PVPN_TESTING
 #include "../src/main.cpp"
 #include <functional>
 
-void expect(bool value, const char* message) {
-    if (!value) throw std::runtime_error(message);
-}
-void rejects(const std::function<void()>& f) {
-    try { f(); } catch (const std::exception&) { return; }
-    throw std::runtime_error("Expected rejection");
+void expect(bool condition, const char* text) { if (!condition) throw std::runtime_error(text); }
+void rejects(const std::function<void()>& fn) {
+    try { fn(); } catch (const std::exception&) { return; }
+    throw std::runtime_error("Expected invalid configuration to be rejected");
 }
 int main() {
     try {
-        const auto routes = vpn::parse_routes("192.168.10.0/24,10.1.0.0/16,192.168.10.0/24");
-        expect(routes.size() == 2, "duplicate routes");
-        for (const auto& bad : {"0.0.0.0/0", "100.64.0.0/10", "192.168.1.3/24", "10.0.0.0/7", "::/0", "192.168.0.0/24,", "10.0.0.0/8,$(id)"})
-            rejects([&] { vpn::parse_routes(bad); });
-        const auto combined = vpn::merged({"10.0.0.0/8", "::/0"}, {"192.168.10.0/24", "10.0.0.0/8"});
-        expect(combined == vpn::Strings({"10.0.0.0/8", "::/0", "192.168.10.0/24"}), "existing routes lost");
-        expect(vpn::direct("pong from gw (100.1.1.1) via 203.0.113.1:41641 in 5ms"), "IPv4 direct missed");
-        expect(vpn::direct("pong from gw (100.1.1.1) via [2001:db8::1]:41641 in 5ms"), "IPv6 direct missed");
-        expect(!vpn::direct("pong from gw (100.1.1.1) via DERP(hkg) in 100ms"), "DERP counted direct");
-        expect(!vpn::direct("pong from gw (100.1.1.1) via peer-relay(100.1.1.2) in 10ms"), "peer relay counted direct");
-        rejects([] { vpn::old_routes(vpn::json{{"AdvertiseRoutes", nullptr}}); });
-        rejects([] { vpn::old_routes(vpn::json{{"AdvertiseRoutes", nullptr}, {"NoSNAT", true}, {"NetfilterMode", 2}}); });
-        expect(vpn::old_routes(vpn::json{{"AdvertiseRoutes", nullptr}, {"NoSNAT", false}, {"NetfilterMode", 2}}).empty(), "fresh prefs rejected");
-        const auto literal = vpn::execute({"/usr/bin/printf", "%s", "$(touch /tmp/vpnctl-should-not-exist); `id`"});
-        expect(literal.code == 0 && literal.output == "$(touch /tmp/vpnctl-should-not-exist); `id`", "shell interpolation");
-        const auto start = std::chrono::steady_clock::now();
-        rejects([] { vpn::execute({"/bin/sleep", "10"}, true, 1); });
-        expect(std::chrono::steady_clock::now() - start < std::chrono::seconds(4), "timeout not enforced");
-        std::cout << "PASS: subnet boundaries, route preservation, relay classification, preference guards, argv isolation, process timeout\n";
+        const std::string key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+        pvpn::json config = {
+            {"mode", "proxy"}, {"direct_interface", "en1"},
+            {"wireguard", {{"server", "203.0.113.10"}, {"port", 51820}, {"address", "10.77.0.10/32"},
+                           {"private_key_file", "client.key"}, {"public_key", key}}},
+            {"routing", {{"default", "vpn"}, {"rules", pvpn::json::array({
+                {{"match", {{"domain_suffix", pvpn::json::array({"example.org"})}}}, {"action", "direct"}},
+                {{"match", {{"domain", pvpn::json::array({"example.net"})}, {"port", pvpn::json::array({443})}}}, {"action", "direct"}},
+                {{"match", {{"ip_cidr", pvpn::json::array({"198.51.100.0/24"})}}}, {"action", "block"}}
+            })}}}
+        };
+        const auto proxy = pvpn::compile(config, key);
+        expect(proxy["inbounds"][0]["type"] == "mixed", "proxy creates TUN");
+        expect(proxy["inbounds"][0]["listen"] == "127.0.0.1", "proxy exposed externally");
+        expect(proxy["endpoints"][0]["system"] == false, "proxy creates system WireGuard interface");
+        expect(proxy["dns"]["rules"].size() == 1, "partial AND matcher leaked into DNS routing");
+        expect(proxy["dns"]["rules"][0]["server"] == "dns-direct", "direct DNS rule lost");
+        expect(proxy["route"]["rules"][3]["outbound"] == "direct", "rule order changed");
+        expect(proxy["route"]["rules"][5]["action"] == "reject", "block rule weakened");
+        const auto vpn = pvpn::compile(config, key, "vpn");
+        expect(vpn["inbounds"][0]["type"] == "tun", "VPN is only an application proxy");
+        expect(vpn["inbounds"][0]["auto_route"] == true && vpn["inbounds"][0]["dns_mode"] == "hijack", "VPN routing/DNS incomplete");
+        expect(vpn["route"]["rules"][2]["ip_version"] == 6 && vpn["route"]["rules"][2]["action"] == "reject", "IPv6 bypasses IPv4 VPN");
+        auto bad = config; bad["listen"] = {{"address", "0.0.0.0"}};
+        rejects([&]{pvpn::compile(bad, key);});
+        bad = config; bad["routing"]["rules"][0]["match"] = {{"domain_sufix", pvpn::json::array({"example.org"})}};
+        rejects([&]{pvpn::compile(bad, key);});
+        bad = config; bad["routing"]["rules"][0]["match"] = pvpn::json::object();
+        rejects([&]{pvpn::compile(bad, key);});
+        rejects([&]{pvpn::compile(config, key, "invalid");});
+        rejects([&]{pvpn::compile(config, std::string(43,'A')+'=');});
+        rejects([]{pvpn::cidr("192.168.0.0/99");});
+        const auto temp = std::filesystem::temp_directory_path() / ("pvpn-test-" + std::to_string(getpid()));
+        { std::ofstream file(temp); file << key; }
+        chmod(temp.c_str(),0644);
+        rejects([&]{pvpn::secret(temp);});
+        chmod(temp.c_str(),0600);
+        expect(pvpn::secret(temp) == key, "protected private key rejected");
+        std::filesystem::remove(temp);
+        std::cout << "PASS: VPN/proxy separation, DNS policy, rule ordering, IPv6 containment, strict validation, key permissions\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
 }

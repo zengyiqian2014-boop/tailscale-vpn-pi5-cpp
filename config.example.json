@@ -1,0 +1,25 @@
+{
+  "mode": "vpn",
+  "core": "bin/sing-box",
+  "direct_interface": "",
+  "listen": {"address": "127.0.0.1", "port": 7890},
+  "wireguard": {
+    "server": "203.0.113.10",
+    "port": 51820,
+    "address": "10.77.0.10/32",
+    "private_key_file": "client.key",
+    "public_key": "REPLACE_WITH_SERVER_PUBLIC_KEY",
+    "mtu": 1380,
+    "keepalive": 25
+  },
+  "dns": {"vpn_server": "1.1.1.1", "direct_server": "1.1.1.1"},
+  "routing": {
+    "default": "vpn",
+    "bypass_private": true,
+    "rules": [
+      {"match": {"ip_cidr": ["10.77.0.0/24", "192.168.88.0/24"]}, "action": "vpn"},
+      {"match": {"domain_suffix": ["example.cn"]}, "action": "direct"},
+      {"match": {"domain": ["blocked.example"]}, "action": "block"}
+    ]
+  }
+}
