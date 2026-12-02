@@ -1,5 +1,5 @@
 {
-  "version": "3.1.0",
+  "version": "3.1.1",
   "controller_language": "C++17",
   "tunnel": [
     "WireGuard UDP",
@@ -19,7 +19,7 @@
     "socks5_proxy_via_remote_wireguard": "passed",
     "config_direct_vs_vpn_route": "passed",
     "duplicate_profile_rejected": "passed",
-    "macos_global_vpn_runtime": "not_activated_to_preserve_existing_proxy",
+    "macos_global_vpn_runtime": "conflict_state_tested_sole_global_tun_not_tested_to_preserve_other_vpn",
     "linux_arm64_binary": "cross_compiled_static_elf_validated",
     "native_gui_proxy_start_stop": "passed",
     "invalid_gui_config_preserves_saved_profile": "passed",
@@ -35,15 +35,22 @@
     "tls_remote_lan_route": "passed",
     "local_lan_direct_bypass": "passed",
     "gui_transport_switch": "passed_tls_and_wireguard",
-    "gui_tls_proxy_detection": "passed_cloudflare_first_byte_1818ms_one_prior_timeout",
+    "gui_tls_proxy_detection": "passed_cloudflare_first_byte_2145ms",
     "dns_tcp_vs_udp": "tcp_3_of_3_queries_returned_udp_1_of_3_within_4_seconds",
-    "server_cleanup_and_services": "passed_tls_and_portmap_active_no_experimental_packet_duplication"
+    "server_cleanup_and_services": "passed_tls_and_portmap_active_no_experimental_packet_duplication",
+    "macos_network_diagnostics_contracts": "passed_connected_vs_disconnected_partial_routes_command_failure_timeout",
+    "active_tun_route_conflict": "reproduced_own_utun9_routes_utun6_gui_warned",
+    "tun_probe_rejects_wrong_routes": "passed",
+    "tun_start_with_shadowrocket_connected": "blocked_with_proxy_or_cancel",
+    "tun_conflict_cancel": "passed_no_new_tun",
+    "tun_conflict_proxy_option": "passed_tls_proxy_started",
+    "independent_tun_route_cleanup": "passed_ipv6_routes_removed_shadowrocket_remained_connected"
   },
   "core_archive_sha256": "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b",
   "core_executable_sha256": "853239687e4ed26465a6358542f2119183b26b491fb798435297b10417ca470f",
   "gui": "Native AppKit / Objective-C++",
   "backend": "C++17 launchd service, authorized Unix socket",
-  "gui_source_sha256": "73c65b26ee0a099c91f4912d85f319887c46471069a4b1087f2c32ad65fdbb53",
+  "gui_source_sha256": "f459dfe0f2bf4eae5e23cc17d40a3836824be2b1a1755dd7fcbadb422c4e2e65",
   "service_source_sha256": "ae10a71943cbd62df1802311d9e6c021e0264ad0c7e9464958d449044bc37a8a",
   "macos_deployment_target": "13.0",
   "linux_core_archive_sha256": "281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a",
@@ -66,5 +73,6 @@
       "wireguard_seconds": 8.186
     },
     "limits": "Small samples; game jitter and slow intercontinental path remain; global TUN runtime not activated; Linux CLI not run on Pi."
-  }
+  },
+  "network_diagnostics_source_sha256": "9b1afe9291f09fe7d5dff91755c5155897f83d7f968814a6590a4c61cb9448e2"
 }

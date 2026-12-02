@@ -2,6 +2,7 @@
 #define PVPN_TESTING
 #include "../src/main.cpp"
 #include "../service/ipc.hpp"
+#include "NetworkState.hpp"
 
 static NSString *const Profile=@"/Applications/PureVPN-Profile/config.json";
 static NSString *const Keyfile=@"/Applications/PureVPN-Profile/client.key";
@@ -36,8 +37,10 @@ static void Save(NSString *path,const std::string& content){
 @property(strong) NSTimer *timer;
 @property(copy) NSString *proxyAddress;
 @property(copy) NSString *testResult;
+@property(copy) NSString *networkWarning;
 @property(strong) dispatch_queue_t queue;
 @property(assign) BOOL busy,polling,running,helperReady;
+@property(assign) pid_t activePID;
 @end
 @implementation App
 - (NSButton*)button:(NSString*)text action:(SEL)action frame:(NSRect)frame view:(NSView*)view {
@@ -61,7 +64,7 @@ static void Save(NSString *path,const std::string& content){
     NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(28,78,804,231)];scroll.hasVerticalScroller=YES;scroll.borderType=NSBezelBorder;self.logs=[[NSTextView alloc] initWithFrame:scroll.bounds];self.logs.editable=NO;self.logs.richText=NO;self.logs.font=[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];self.logs.textContainerInset=NSMakeSize(9,9);scroll.documentView=self.logs;[view addSubview:scroll];
     NSButton *settings=[self button:@"配置与分流规则…" action:@selector(edit:) frame:NSMakeRect(26,26,180,32) view:view];
     NSButton *repair=[self button:@"安装 / 修复后台…" action:@selector(install:) frame:NSMakeRect(214,26,180,32) view:view];
-    self.testButton=[self button:@"检测代理" action:@selector(testConnection:) frame:NSMakeRect(398,26,108,32) view:view];
+    self.testButton=[self button:@"检测连接" action:@selector(testConnection:) frame:NSMakeRect(398,26,108,32) view:view];
     NSTextField *hint=Label(@"关窗口保持运行；断开请点「断开」。",11,NO,NSMakeRect(514,31,316,23));hint.alignment=NSTextAlignmentRight;hint.textColor=NSColor.secondaryLabelColor;[view addSubview:hint];
     for(NSView *item in view.subviews)item.autoresizingMask=NSViewMinYMargin;
     scroll.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;card.autoresizingMask=NSViewWidthSizable|NSViewMinYMargin;self.connectButton.autoresizingMask=NSViewMinXMargin|NSViewMinYMargin;self.notice.autoresizingMask=NSViewWidthSizable|NSViewMinYMargin;
@@ -85,22 +88,32 @@ static void Save(NSString *path,const std::string& content){
 - (void)modeChanged:(id)sender {self.notice.stringValue=self.mode.selectedSegment==0?@"纯代理仅开放本机 HTTP / SOCKS5 端口；应用需配置使用该端口。":@"VPN / TUN 会接管系统流量；点击连接后确认，按配置决定隧道、直连与拦截。";}
 - (void)update:(const pvpn::json&)status {
     self.helperReady=YES;self.running=status.value("running",false);std::string state=status.value("state","idle");NSDictionary *names=@{@"idle":@"未连接",@"starting":@"正在启动",@"running":@"运行中",@"reconnecting":@"正在重连",@"error":@"连接异常"};
+    const pid_t pid=status.value("pid",-1);if(self.activePID!=pid){self.activePID=pid;self.testResult=nil;}
     if(self.running){self.proxyAddress=S(status.value("proxy_address",C(self.proxyAddress)));auto server=status.value("server","");if(!server.empty())self.serverLabel.stringValue=S(server);}
     self.transport.enabled=!(self.running||state=="reconnecting");if(self.running||state=="reconnecting")[self.transport selectItemAtIndex:status.value("transport","wireguard")=="tls"?0:1];
     self.stateLabel.stringValue=names[S(state)] ?: S(state);self.stateLabel.textColor=self.running?NSColor.systemGreenColor:NSColor.labelColor;self.connectButton.title=self.running||state=="reconnecting"?@"断开":@"连接";self.mode.enabled=!(self.running||state=="reconnecting");if(self.running||state=="reconnecting")self.mode.selectedSegment=status.value("mode","proxy")=="vpn"?1:0;
+    if(self.running&&self.networkWarning.length){self.stateLabel.stringValue=@"路由待处理";self.stateLabel.textColor=NSColor.systemOrangeColor;}
     long seconds=status.value("uptime",0L);self.timeLabel.stringValue=[NSString stringWithFormat:@"%02ld:%02ld:%02ld",seconds/3600,(seconds/60)%60,seconds%60];self.statusItem.button.title=self.running?@"VPN ●":@"VPN ○";
     auto error=status.value("error","");if(!error.empty())self.notice.stringValue=S(error);else if(self.running){
         self.notice.stringValue=self.mode.selectedSegment==0?[@"后台运行中 · HTTP / SOCKS5：" stringByAppendingFormat:@"%@ · 关窗口保持连接。",self.proxyAddress]:@"VPN 后台运行中 · 配置决定流量去向 · 关窗口保持连接。";
+        if(self.networkWarning.length)self.notice.stringValue=self.networkWarning;
         if(self.testResult.length)self.notice.stringValue=[self.notice.stringValue stringByAppendingFormat:@"\n%@",self.testResult];
     }else {self.testResult=nil;[self modeChanged:nil];}
 }
 - (void)testConnection:(id)sender {
-    if(!self.running||self.mode.selectedSegment!=0){[self alert:@"请先连接纯代理模式，再检测该代理的网络连通性。"];return;}
-    self.testButton.enabled=NO;self.testButton.title=@"检测中…";NSString *address=self.proxyAddress;
+    if(!self.running){[self alert:@"请先连接，再检测当前代理或 VPN 的网络连通性。"];return;}
+    self.testButton.enabled=NO;self.testButton.title=@"检测中…";NSString *address=self.proxyAddress;BOOL vpn=self.mode.selectedSegment==1;const pid_t testedPID=self.activePID;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
         @try{
             NSTask *task=[NSTask new];task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/curl"];
-            task.arguments=@[@"--socks5-hostname",address,@"--noproxy",@"",@"--connect-timeout",@"5",@"--max-time",@"8",@"-sS",@"-o",@"/dev/null",@"-w",@"%{http_code} %{time_starttransfer}",@"https://www.cloudflare.com/cdn-cgi/trace"];
+            if(vpn){
+                const auto network=pvpnnetwork::inspect(true);
+                if(!network.owns_routes()){
+                    NSString *result=network.routes_known?@"检测未通过：系统路由未完整进入本 VPN，请处理其他 VPN 的接管冲突。":@"检测未完成：无法确认系统路由，请查看网络设置。";
+                    dispatch_async(dispatch_get_main_queue(),^{[self finishProbe:result pid:testedPID];});return;
+                }
+                task.arguments=@[@"--ipv4",@"--noproxy",@"*",@"--connect-timeout",@"5",@"--max-time",@"8",@"-sS",@"-o",@"/dev/null",@"-w",@"%{http_code} %{time_starttransfer}",@"https://1.1.1.1/cdn-cgi/trace"];
+            }else task.arguments=@[@"--socks5-hostname",address,@"--noproxy",@"",@"--connect-timeout",@"5",@"--max-time",@"8",@"-sS",@"-o",@"/dev/null",@"-w",@"%{http_code} %{time_starttransfer}",@"https://www.cloudflare.com/cdn-cgi/trace"];
             NSPipe *output=[NSPipe pipe];task.standardOutput=output;task.standardError=[NSFileHandle fileHandleWithNullDevice];
             NSError *error=nil;NSString *result;
             if(![task launchAndReturnError:&error])result=@"检测无法启动，请稍后重试。";
@@ -109,14 +122,25 @@ static void Save(NSString *path,const std::string& content){
                 if(task.terminationStatus==0&&parts.count==2&&[parts[0] isEqualToString:@"200"])result=[NSString stringWithFormat:@"检测通过（Cloudflare）· 首字节 %.0f ms",[parts[1] doubleValue]*1000];
                 else if(task.terminationStatus==0&&parts.count==2)result=[NSString stringWithFormat:@"目标返回 HTTP %@ · 代理连接已建立。",parts[0]];
                 else result=[NSString stringWithFormat:@"检测失败（Cloudflare，错误 %d）· 请查看日志。",task.terminationStatus];
+                if(vpn&&!pvpnnetwork::inspect(true).owns_routes())result=@"检测未完成：检测期间系统路由发生变化，请重试。";
             }
-            dispatch_async(dispatch_get_main_queue(),^{self.testResult=result;self.testButton.enabled=YES;self.testButton.title=@"检测代理";[self refresh:nil];});
-        }@catch(NSException *exception){dispatch_async(dispatch_get_main_queue(),^{self.testResult=@"检测未完成，请稍后重试。";self.testButton.enabled=YES;self.testButton.title=@"检测代理";});}
+            dispatch_async(dispatch_get_main_queue(),^{[self finishProbe:result pid:testedPID];});
+        }@catch(NSException *exception){dispatch_async(dispatch_get_main_queue(),^{[self finishProbe:@"检测未完成，请稍后重试。" pid:testedPID];});}
     });
+}
+- (void)finishProbe:(NSString*)result pid:(pid_t)pid {
+    self.testButton.enabled=YES;self.testButton.title=@"检测连接";
+    if(self.running&&self.activePID==pid){self.testResult=result;[self refresh:nil];}
 }
 - (void)refresh:(id)sender {
     if(self.polling||self.busy)return;self.polling=YES;dispatch_async(self.queue,^{
-        try{auto status=pvpnipc::request({{"command","status"}});auto logs=pvpnipc::request({{"command","logs"}});dispatch_async(dispatch_get_main_queue(),^{[self update:status];NSString *text=S(logs.value("text",""));
+        try{auto status=pvpnipc::request({{"command","status"}});auto logs=pvpnipc::request({{"command","logs"}});
+            NSString *warning=nil;
+            if(status.value("running",false)&&status.value("mode","")=="vpn"&&status.value("uptime",0L)>=2){
+                const auto network=pvpnnetwork::inspect(true);
+                if(!network.owns_routes())warning=network.routes_known?@"系统路由未完整进入本 VPN。请仅保留一套系统 VPN，或切换纯代理；本软件不会停止其他代理。":@"核心正在运行，但系统路由尚未验证；请点击「检测连接」。";
+            }
+            dispatch_async(dispatch_get_main_queue(),^{self.networkWarning=warning;[self update:status];NSString *text=S(logs.value("text",""));
             NSRegularExpression *ansi=[NSRegularExpression regularExpressionWithPattern:@"\033\\[[0-9;]*[A-Za-z]" options:0 error:nil];text=[ansi stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0,text.length) withTemplate:@""];if(![self.logs.string isEqualToString:text]){self.logs.string=text;[self.logs scrollRangeToVisible:NSMakeRange(text.length,0)];}self.polling=NO;});}
         catch(const std::exception& e){NSString *error=S(e.what());dispatch_async(dispatch_get_main_queue(),^{self.helperReady=NO;self.stateLabel.stringValue=@"后台未就绪";self.notice.stringValue=error;self.polling=NO;});}
     });
@@ -137,7 +161,21 @@ static void Save(NSString *path,const std::string& content){
 }
 - (void)toggle:(id)sender {
     if(!self.helperReady){[self install:nil];return;}if([self.connectButton.title isEqualToString:@"断开"]){[self disconnect:nil];return;}
-    if(self.mode.selectedSegment==1){NSAlert *alert=[NSAlert new];alert.messageText=@"启动系统 VPN？";alert.informativeText=@"TUN 模式会调整系统路由与 DNS，并可能与其他 VPN 的流量接管重叠。程序不会停止其他代理软件。";[alert addButtonWithTitle:@"启动 VPN"];[alert addButtonWithTitle:@"取消"];[alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){if(result==NSAlertFirstButtonReturn)[self startSelectedMode:"vpn"];}];}
+    if(self.mode.selectedSegment==1){
+        self.busy=YES;self.connectButton.enabled=NO;
+        dispatch_async(self.queue,^{const auto network=pvpnnetwork::inspect(false);dispatch_async(dispatch_get_main_queue(),^{
+            self.busy=NO;self.connectButton.enabled=YES;
+            NSAlert *alert=[NSAlert new];
+            if(!network.services_known){[self alert:@"无法检查其他 VPN 的连接状态。请稍后重试；纯代理模式仍可使用。"];return;}
+            if(!network.connected.empty()){
+                std::string names;for(const auto& name:network.connected){if(!names.empty())names+=", ";names+=name;}
+                alert.messageText=@"已有系统 VPN 正在运行";alert.informativeText=[NSString stringWithFormat:@"检测到 %@。为避免路由重叠，请使用纯代理，或先手动断开其他系统 VPN 后再连接。本软件不会替你关闭它们。",S(names)];
+                [alert addButtonWithTitle:@"使用纯代理"];[alert addButtonWithTitle:@"取消"];
+                [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){if(result==NSAlertFirstButtonReturn){self.mode.selectedSegment=0;[self startSelectedMode:"proxy"];}}];return;
+            }
+            alert.messageText=@"启动系统 VPN？";alert.informativeText=@"TUN 模式会调整系统路由与 DNS，流量按配置分流。程序不会停止其他代理软件。";[alert addButtonWithTitle:@"启动 VPN"];[alert addButtonWithTitle:@"取消"];[alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){if(result==NSAlertFirstButtonReturn)[self startSelectedMode:"vpn"];}];
+        });});
+    }
     else [self startSelectedMode:"proxy"];
 }
 - (void)install:(id)sender {
