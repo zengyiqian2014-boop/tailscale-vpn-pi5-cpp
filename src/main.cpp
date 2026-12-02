@@ -271,7 +271,7 @@ int execute(const Strings& args) {
 int app(int argc, char** argv) {
     std::string command = argc > 1 ? argv[1] : "help";
     if (command == "help" || command == "--help") {
-        std::cout << "Pure VPN 2.0 (C++17)\n"
+        std::cout << "Pure VPN 3.0 (C++17)\n"
                   << "  pvpn menu --config config.json\n"
                   << "  pvpn check --config config.json [--mode vpn|proxy]\n"
                   << "  pvpn run --config config.json --mode proxy\n"

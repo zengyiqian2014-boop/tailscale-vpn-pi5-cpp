@@ -1,13 +1,13 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.0",
   "controller_language": "C++17",
   "tunnel": "WireGuard",
   "core": "sing-box 1.14.7",
   "core_revision": "36c518d82febfc36a2ce65ab5557ab14948e9afa",
   "tailscale_required": false,
-  "cpp_source_sha256": "b24fefa603525ef71c17d22dabc936c289552a123ecd28d8adceaad7ffed313a",
-  "macos_arm64_sha256": "8670799757da76712c08ef07b7ab682f2d1fc2488b01fb72dbc175a9023c14ca",
-  "linux_arm64_sha256": "8b4b18e852f23cd9a871888e7821bcd19142d8e42e5901d95964136f07d3c48b",
+  "cpp_source_sha256": "dbf5a55d8fae20f8a7680c7f2c1cbfe1f4916e7e9df032f78642901389e7a983",
+  "macos_arm64_sha256": "54f1c4c235b51446391b60955afd4e75e1a5cd8593dc2b950933cdcf691adb14",
+  "linux_arm64_sha256": "e60d0d8b923b52cac5fdf505cc4b8835cdd430ee07f87088edc13b01d82efe37",
   "tests": {
     "macos_cpp_contracts": "passed",
     "vpn_core_config_validation": "passed",
@@ -17,8 +17,20 @@
     "config_direct_vs_vpn_route": "passed",
     "duplicate_profile_rejected": "passed",
     "macos_global_vpn_runtime": "not_activated_to_preserve_existing_proxy",
-    "linux_arm64_binary": "cross_compiled_static_elf_validated"
+    "linux_arm64_binary": "cross_compiled_static_elf_validated",
+    "native_gui_proxy_start_stop": "passed",
+    "invalid_gui_config_preserves_saved_profile": "passed",
+    "gui_termination_preserves_same_core_pid": "passed",
+    "unexpected_core_exit_restarts": "passed",
+    "unauthorized_user_socket_access": "denied",
+    "unsupported_ipc_command": "rejected",
+    "tun_confirmation_cancel": "passed_without_route_change"
   },
   "core_archive_sha256": "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b",
-  "core_executable_sha256": "853239687e4ed26465a6358542f2119183b26b491fb798435297b10417ca470f"
+  "core_executable_sha256": "853239687e4ed26465a6358542f2119183b26b491fb798435297b10417ca470f",
+  "gui": "Native AppKit / Objective-C++",
+  "backend": "C++17 launchd service, authorized Unix socket",
+  "gui_source_sha256": "e000f8f19a562742dbd01b93e7d9feeb1bee740f2ec29a19a00713c8aa3c5790",
+  "service_source_sha256": "95f64f0cd75e9728dcfcaaa46bc2d0e2fbd79345888e56f99dc7950095e90ace",
+  "macos_deployment_target": "13.0"
 }
