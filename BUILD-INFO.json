@@ -1,16 +1,17 @@
 {
-  "version": "3.1.1",
+  "version": "3.2.0",
   "controller_language": "C++17",
   "tunnel": [
     "WireGuard UDP",
-    "Trojan over TLS"
+    "Trojan over TLS",
+    "Hysteria2 QUIC"
   ],
   "core": "sing-box 1.14.7",
   "core_revision": "36c518d82febfc36a2ce65ab5557ab14948e9afa",
   "tailscale_required": false,
-  "cpp_source_sha256": "1569762bfdeab29ab5d58a461989a4af9fb2be96b888110d9ad6bed1c577d370",
-  "macos_arm64_sha256": "8a0f4586ac246d7e4c8febc60107df5f01af651fbf19ada6780e97275eccf6ea",
-  "linux_arm64_sha256": "dcfef4a0aeaa7e6b22180a74cb38bf3354e79ad120646b5a8757d29b1101c446",
+  "cpp_source_sha256": "1f21d75dbf40ff463b54efef79033a349ca80cfe2ac95e28921584b029c1159f",
+  "macos_arm64_sha256": "b1eb13c0e4e80c8d6bdca380672b43482d4d78f01bea836af264fa8b5e48cf23",
+  "linux_arm64_sha256": "69233e7399954a39c1e04c87e38382f80eb1292e0ece363c9d305cb4284f9e68",
   "tests": {
     "macos_cpp_contracts": "passed",
     "vpn_core_config_validation": "passed",
@@ -34,7 +35,7 @@
     "tls_untrusted_certificate_rejection": "passed",
     "tls_remote_lan_route": "passed",
     "local_lan_direct_bypass": "passed",
-    "gui_transport_switch": "passed_tls_and_wireguard",
+    "gui_transport_switch": "passed_quic_and_tls",
     "gui_tls_proxy_detection": "passed_cloudflare_first_byte_2145ms",
     "dns_tcp_vs_udp": "tcp_3_of_3_queries_returned_udp_1_of_3_within_4_seconds",
     "server_cleanup_and_services": "passed_tls_and_portmap_active_no_experimental_packet_duplication",
@@ -44,14 +45,23 @@
     "tun_start_with_shadowrocket_connected": "blocked_with_proxy_or_cancel",
     "tun_conflict_cancel": "passed_no_new_tun",
     "tun_conflict_proxy_option": "passed_tls_proxy_started",
-    "independent_tun_route_cleanup": "passed_ipv6_routes_removed_shadowrocket_remained_connected"
+    "independent_tun_route_cleanup": "passed_ipv6_routes_removed_shadowrocket_remained_connected",
+    "quic_config_contracts": "passed",
+    "port_mapping_mock_tests": "9_passed",
+    "quic_tun_core_schema": "passed_not_activated",
+    "quic_24443_proxy": "passed_correct_remote_exit",
+    "gui_quic_24443": "passed_first_byte_413ms",
+    "tls_24443_proxy": "http200_398ms_after_one_gui_timeout",
+    "server_services": "4_active_tcp24443_to443_udp24443_to8443",
+    "quic_wrong_name_rejection": "passed_real_24443_connection_rejected",
+    "omitted_tls_and_quic_port": "passed_defaults_to_24443"
   },
   "core_archive_sha256": "51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b",
   "core_executable_sha256": "853239687e4ed26465a6358542f2119183b26b491fb798435297b10417ca470f",
   "gui": "Native AppKit / Objective-C++",
   "backend": "C++17 launchd service, authorized Unix socket",
-  "gui_source_sha256": "f459dfe0f2bf4eae5e23cc17d40a3836824be2b1a1755dd7fcbadb422c4e2e65",
-  "service_source_sha256": "ae10a71943cbd62df1802311d9e6c021e0264ad0c7e9464958d449044bc37a8a",
+  "gui_source_sha256": "448bbcd1d3b25d74f5034affc24dac6295cb22e42158fe5ca417a1cfc544d65f",
+  "service_source_sha256": "35c7065fbb947d12e99ffae6238c80cb8f2f9d0a3f806b923b9f2cae848cc569",
   "macos_deployment_target": "13.0",
   "linux_core_archive_sha256": "281d1ac13395622b14c79db146403fdae6d16b1eb7ac421dfbc29e55a6e0d54a",
   "measurements": {
@@ -72,7 +82,30 @@
       "tls_seconds": 6.925,
       "wireguard_seconds": 8.186
     },
-    "limits": "Small samples; game jitter and slow intercontinental path remain; global TUN runtime not activated; Linux CLI not run on Pi."
+    "limits": "Small samples; game jitter and slow intercontinental path remain; global TUN runtime not activated; Linux CLI not run on Pi.",
+    "quic_comparison_256_KiB": {
+      "tls_seconds": [
+        5.985298,
+        3.477623,
+        2.733119
+      ],
+      "quic_seconds": [
+        2.075186,
+        1.600744,
+        1.323493
+      ],
+      "quic_udp_received_of_50": [
+        27,
+        30
+      ],
+      "tls_udp_received_of_50": [
+        36,
+        50
+      ],
+      "observation_window_seconds": 6,
+      "quic_limit_mbps": 5,
+      "limits": "Small samples, UDP gaming loss persists; median latency describes received packets only."
+    }
   },
   "network_diagnostics_source_sha256": "9b1afe9291f09fe7d5dff91755c5155897f83d7f968814a6590a4c61cb9448e2"
 }

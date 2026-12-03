@@ -1,0 +1,56 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "inbounds": [
+    {
+      "type": "hysteria2",
+      "tag": "quic-in",
+      "listen": "0.0.0.0",
+      "listen_port": 8443,
+      "users": [
+        {
+          "name": "mac",
+          "password": "REPLACE_WITH_A_RANDOM_SECRET_OF_32_OR_MORE_CHARACTERS"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "min_version": "1.3",
+        "certificate_path": "/etc/independentvpn-tls/server.crt",
+        "key_path": "/etc/independentvpn-tls/server.key"
+      },
+      "up_mbps": 5,
+      "down_mbps": 5
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "egress",
+      "domain_resolver": {
+        "server": "dns",
+        "strategy": "ipv4_only"
+      }
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "udp",
+        "tag": "dns",
+        "server": "1.1.1.1"
+      }
+    ],
+    "final": "dns",
+    "strategy": "ipv4_only"
+  },
+  "route": {
+    "final": "egress",
+    "default_domain_resolver": {
+      "server": "dns",
+      "strategy": "ipv4_only"
+    }
+  }
+}

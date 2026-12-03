@@ -6,7 +6,7 @@ Requires=independentvpn-tls.service
 [Service]
 User=pvpn-tls
 Group=pvpn-tls
-ExecStart=/usr/bin/python3 /usr/local/libexec/independentvpn/portmap.py --port 443 --internal-port 443
+ExecStart=/usr/bin/python3 /usr/local/libexec/independentvpn/portmap.py --port 24443 --internal-port 443 --protocol TCP
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=12

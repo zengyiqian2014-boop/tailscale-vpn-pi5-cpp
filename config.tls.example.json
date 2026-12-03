@@ -53,7 +53,7 @@
   },
   "transport": "tls",
   "tls_proxy": {
-    "port": 443,
+    "port": 24443,
     "server_name": "203.0.113.10",
     "password": "REPLACE_WITH_A_RANDOM_SECRET_OF_32_OR_MORE_CHARACTERS",
     "certificate": "-----BEGIN CERTIFICATE-----\nREPLACE_WITH_YOUR_SERVER_PUBLIC_CERTIFICATE\n-----END CERTIFICATE-----"

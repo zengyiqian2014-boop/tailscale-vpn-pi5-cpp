@@ -98,7 +98,7 @@ json route_match(const json& match) {
     return result;
 }
 json compile(const json& config, const std::string& private_key, const std::string& override_mode = "") {
-    fields(config, {"mode", "core", "listen", "wireguard", "routing", "dns", "direct_interface", "tls_proxy", "transport"}, "config");
+    fields(config, {"mode", "core", "listen", "wireguard", "routing", "dns", "direct_interface", "tls_proxy", "transport", "quic"}, "config");
     key(private_key, "private key");
     const auto mode = override_mode.empty() ? config.value("mode", "vpn") : override_mode;
     require(mode == "vpn" || mode == "proxy", "Mode must be vpn or proxy");
@@ -148,9 +148,18 @@ json compile(const json& config, const std::string& private_key, const std::stri
     }
     output["outbounds"] = json::array({direct});
     const auto transport = config.value("transport", config.contains("tls_proxy") ? "tls" : "wireguard");
-    require(transport == "tls" || transport == "wireguard", "transport must be tls or wireguard");
-    if (transport == "tls") {
-        require(config.contains("tls_proxy"), "TLS transport requires tls_proxy connection parameters");
+    require(transport == "tls" || transport == "wireguard" || transport == "quic", "transport must be tls, wireguard or quic");
+    const auto quic = config.value("quic", json::object());
+    fields(quic, {"up_mbps", "down_mbps"}, "quic");
+    const auto bandwidth = [&](const char* field) {
+        const auto value = quic.value(field, json(5));
+        require(value.is_number_integer() && value >= 1 && value <= 50,
+                std::string("quic.") + field + " must be an integer from 1 to 50 Mbps");
+        return value.get<int>();
+    };
+    const auto up_mbps = bandwidth("up_mbps"), down_mbps = bandwidth("down_mbps");
+    if (transport == "tls" || transport == "quic") {
+        require(config.contains("tls_proxy"), "TLS/QUIC transport requires tls_proxy connection parameters");
         const auto& tls = config.at("tls_proxy");
         fields(tls, {"port", "server_name", "password", "certificate"}, "tls_proxy");
         const auto password = tls.at("password").get<std::string>();
@@ -165,8 +174,12 @@ json compile(const json& config, const std::string& private_key, const std::stri
         require(!name.empty() && name.size() <= 253 &&
                 name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == std::string::npos,
                 "Invalid TLS server_name");
-        json secure = {{"type", "trojan"}, {"tag", "vpn"}, {"server", server}, {"server_port", port(tls.value("port", json(443)))},
-            {"password", password}, {"tls", {{"enabled", true}, {"server_name", name}, {"min_version", "1.2"}, {"certificate", certificate}}}};
+        json secure = {{"type", transport == "quic" ? "hysteria2" : "trojan"}, {"tag", "vpn"}, {"server", server}, {"server_port", port(tls.value("port", json(24443)))},
+            {"password", password}, {"tls", {{"enabled", true}, {"server_name", name}, {"min_version", transport == "quic" ? "1.3" : "1.2"}, {"certificate", certificate}}}};
+        if (transport == "quic") {
+            secure["up_mbps"] = up_mbps;
+            secure["down_mbps"] = down_mbps;
+        }
         if (!interface.empty()) secure["bind_interface"] = interface;
         output["outbounds"].push_back(secure);
     } else output["endpoints"] = json::array({endpoint_config});
@@ -295,7 +308,7 @@ int execute(const Strings& args) {
 int app(int argc, char** argv) {
     std::string command = argc > 1 ? argv[1] : "help";
     if (command == "help" || command == "--help") {
-        std::cout << "Pure VPN 3.1.0 (C++17)\n"
+        std::cout << "Pure VPN 3.2.0 (C++17)\n"
                   << "  pvpn menu --config config.json\n"
                   << "  pvpn check --config config.json [--mode vpn|proxy]\n"
                   << "  pvpn run --config config.json --mode proxy\n"

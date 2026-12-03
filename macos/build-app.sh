@@ -10,7 +10,7 @@ ctest --test-dir "$BUILD" --output-on-failure
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin"
 cp "$BUILD/pvpn-gui" "$APP/Contents/MacOS/PureVPN"
 cp "$BUILD/pvpn" "$BUILD/pvpn-service" "$CORE" "$APP/Contents/Resources/bin/"
-cp "$SOURCE/config.example.json" "$SOURCE/config.tls.example.json" "$SOURCE/README.md" "$APP/Contents/Resources/"
+cp "$SOURCE/config.example.json" "$SOURCE/config.tls.example.json" "$SOURCE/config.quic.example.json" "$SOURCE/README.md" "$APP/Contents/Resources/"
 cp "$SOURCE/macos/Info.plist" "$APP/Contents/Info.plist"
 cp -R "$SOURCE/third_party" "$SOURCE/server" "$APP/Contents/Resources/"
 chmod 755 "$APP/Contents/MacOS/PureVPN" "$APP/Contents/Resources/bin/"*

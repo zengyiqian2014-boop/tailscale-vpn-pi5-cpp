@@ -43,6 +43,40 @@ int main() {
         auto udp_selected=secure_config;udp_selected["transport"]="wireguard";
         expect(pvpn::compile(udp_selected,key).contains("endpoints"), "Explicit UDP selection ignored retained TLS credentials");
         auto missing_tls=config;missing_tls["transport"]="tls";rejects([&]{pvpn::compile(missing_tls,key);});
+        auto quic_config=secure_config;quic_config["transport"]="quic";
+        const auto quic=pvpn::compile(quic_config,key);
+        auto default_tls=secure_config;default_tls["tls_proxy"].erase("port");
+        expect(pvpn::compile(default_tls,key)["outbounds"][1]["server_port"]==24443, "TLS omitted port must default to 24443");
+        auto default_quic=quic_config;default_quic["tls_proxy"].erase("port");
+        expect(pvpn::compile(default_quic,key)["outbounds"][1]["server_port"]==24443, "QUIC omitted port must default to 24443");
+        const auto& quic_out=quic["outbounds"][1];
+        expect(quic_out["type"]=="hysteria2"&&quic_out["tag"]=="vpn", "QUIC transport or routing tag incorrect");
+        expect(!quic.contains("endpoints")&&quic.dump().find(key)==std::string::npos, "QUIC runtime started or leaked unused WireGuard peer");
+        expect(quic_out["server"]=="203.0.113.10"&&quic_out["server_port"]==443&&quic_out["bind_interface"]=="en1", "QUIC server or physical egress changed");
+        expect(quic_out["password"]==secure_config["tls_proxy"]["password"]&&quic_out["tls"]["certificate"]==secure_config["tls_proxy"]["certificate"], "QUIC authentication or pinned certificate lost");
+        expect(quic_out["tls"]["server_name"]=="203.0.113.10"&&quic_out["tls"]["enabled"]==true&&quic_out["tls"]["min_version"]=="1.3"&&!quic_out["tls"].contains("insecure"), "QUIC TLS verification weakened");
+        expect(quic_out["up_mbps"]==5&&quic_out["down_mbps"]==5, "QUIC default bandwidth incorrect");
+        expect(quic["inbounds"]==secure["inbounds"]&&quic["route"]==secure["route"]&&quic["dns"]==secure["dns"], "QUIC changed proxy, route or DNS policy");
+        auto tuned_quic=quic_config;tuned_quic["quic"]={{"up_mbps",1},{"down_mbps",50}};
+        tuned_quic["tls_proxy"]["port"]=8443;tuned_quic["tls_proxy"]["server_name"]="vpn.example.org";
+        const auto tuned=pvpn::compile(tuned_quic,key,"vpn");
+        expect(tuned["outbounds"][1]["up_mbps"]==1&&tuned["outbounds"][1]["down_mbps"]==50&&tuned["outbounds"][1]["server_port"]==8443&&tuned["outbounds"][1]["tls"]["server_name"]=="vpn.example.org", "QUIC explicit parameters not relayed");
+        expect(tuned["inbounds"][0]["type"]=="tun"&&tuned["route"]["final"]=="vpn", "QUIC VPN mode lost TUN routing");
+        missing_tls=config;missing_tls["transport"]="quic";rejects([&]{pvpn::compile(missing_tls,key);});
+        for(const auto& field:{"up_mbps","down_mbps"}){
+            for(const auto& value:pvpn::json::array({0,-1,51,1.5,"5",true,nullptr,4294967301ULL,18446744073709551615ULL})){
+                auto invalid=quic_config;invalid["quic"]={{field,value}};rejects([&]{pvpn::compile(invalid,key);});
+            }
+        }
+        auto invalid_quic=quic_config;invalid_quic["quic"]={{"up_mbp",5}};rejects([&]{pvpn::compile(invalid_quic,key);});
+        invalid_quic=quic_config;invalid_quic["quic"]=pvpn::json::array();rejects([&]{pvpn::compile(invalid_quic,key);});
+        invalid_quic=quic_config;invalid_quic["tls_proxy"]["insecure"]=true;rejects([&]{pvpn::compile(invalid_quic,key);});
+        invalid_quic=quic_config;invalid_quic["tls_proxy"]["password"]="weak";rejects([&]{pvpn::compile(invalid_quic,key);});
+        invalid_quic=quic_config;invalid_quic["tls_proxy"]["certificate"]="-----BEGIN PRIVATE KEY-----";rejects([&]{pvpn::compile(invalid_quic,key);});
+        auto retained_quic=secure_config;retained_quic["quic"]={{"up_mbps",5},{"down_mbps",5}};
+        expect(pvpn::compile(retained_quic,key)==secure, "Retained QUIC parameters changed TLS behavior");
+        retained_quic["transport"]="wireguard";
+        expect(pvpn::compile(retained_quic,key)==proxy, "Retained QUIC parameters changed WireGuard behavior");
         expect(proxy["route"]["rules"][3]["outbound"] == "direct", "rule order changed");
         expect(proxy["route"]["rules"][5]["action"] == "reject", "block rule weakened");
         const auto vpn = pvpn::compile(config, key, "vpn");

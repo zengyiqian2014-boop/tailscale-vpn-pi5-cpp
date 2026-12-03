@@ -159,9 +159,9 @@ struct Daemon {
             const auto& peer=config.at("endpoints").at(0).at("peers").at(0);
             server_address=peer.at("address").get<std::string>()+":"+std::to_string(peer.at("port").get<int>());
         }else{
-            transport="tls";
             const auto& secure=config.at("outbounds").at(1);
-            server_address=secure.at("server").get<std::string>()+":"+std::to_string(secure.at("server_port").get<int>())+" (TLS)";
+            transport=secure.at("type")=="hysteria2"?"quic":"tls";
+            server_address=secure.at("server").get<std::string>()+":"+std::to_string(secure.at("server_port").get<int>())+(transport=="quic"?" (QUIC)":" (TLS)");
         }
         const fs::path folder=fs::path(runpath)/(mode=="vpn"?"system-runtime":"user-runtime");
         runtime=std::make_unique<pvpn::Runtime>(folder,config);

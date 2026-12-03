@@ -1,0 +1,21 @@
+[Unit]
+Description=Independent VPN authenticated QUIC transport
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=pvpn-tls
+Group=pvpn-tls
+ExecStart=/usr/local/libexec/independentvpn/sing-box run -c /etc/independentvpn-tls/quic.json
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=3
+AmbientCapabilities=
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+[Install]
+WantedBy=multi-user.target

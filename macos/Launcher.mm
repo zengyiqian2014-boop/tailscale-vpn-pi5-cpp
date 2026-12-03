@@ -53,7 +53,7 @@ static void Save(NSString *path,const std::string& content){
     [view addSubview:Label(@"独立 VPN",28,YES,NSMakeRect(28,612,500,38))];
     NSTextField *subtitle=Label(@"加密隧道 · 配置分流 · 后台保持连接",13,NO,NSMakeRect(30,582,750,22));subtitle.textColor=NSColor.secondaryLabelColor;[view addSubview:subtitle];
     self.mode=[NSSegmentedControl segmentedControlWithLabels:@[@"纯代理",@"VPN / TUN"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(modeChanged:)];self.mode.frame=NSMakeRect(28,524,360,32);self.mode.selectedSegment=0;[view addSubview:self.mode];
-    self.transport=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(408,525,216,30) pullsDown:NO];[self.transport addItemsWithTitles:@[@"稳定 TLS",@"低延迟 UDP"]];self.transport.toolTip=@"TLS 可减少丢包，弱网时可能增加延迟；UDP 开销低。切换通道前先断开。";[self.transport selectItemAtIndex:1];[view addSubview:self.transport];
+    self.transport=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(408,525,216,30) pullsDown:NO];[self.transport addItemsWithTitles:@[@"稳定 TLS",@"低延迟 UDP",@"QUIC 吞吐优先"]];self.transport.toolTip=@"TLS 偏重可靠传输；UDP 开销低；QUIC 在丢包线路下载较快，但不保证游戏稳定。切换前先断开。";[self.transport selectItemAtIndex:1];[view addSubview:self.transport];
     self.connectButton=[self button:@"连接" action:@selector(toggle:) frame:NSMakeRect(652,518,180,42) view:view];self.connectButton.bezelColor=NSColor.controlAccentColor;self.connectButton.keyEquivalent=@"\r";
     NSBox *card=[[NSBox alloc] initWithFrame:NSMakeRect(28,408,804,92)];card.boxType=NSBoxCustom;card.borderWidth=1;card.cornerRadius=12;card.borderColor=NSColor.separatorColor;card.fillColor=NSColor.controlBackgroundColor;[view addSubview:card];
     [view addSubview:Label(@"连接状态",11,NO,NSMakeRect(48,469,200,16))];self.stateLabel=Label(@"正在检查后台…",18,YES,NSMakeRect(48,433,250,28));[view addSubview:self.stateLabel];
@@ -83,14 +83,14 @@ static void Save(NSString *path,const std::string& content){
 - (void)alert:(NSString*)text {NSAlert *a=[NSAlert new];a.messageText=@"独立 VPN";a.informativeText=text;[a beginSheetModalForWindow:self.editorPanel ?: self.window completionHandler:nil];}
 - (void)loadServer {
     self.proxyAddress=@"127.0.0.1:7890";
-    try{auto cfg=pvpn::json::parse(pvpn::read(C(Profile)));const bool secure=cfg.value("transport",cfg.contains("tls_proxy")?"tls":"wireguard")=="tls"; const int endpoint_port=secure&&cfg.contains("tls_proxy")?cfg.at("tls_proxy").value("port",443):cfg.at("wireguard").at("port").get<int>(); self.serverLabel.stringValue=S(cfg.at("wireguard").at("server").get<std::string>()+":"+std::to_string(endpoint_port)+(secure?" (TLS)":""));auto listen=cfg.value("listen",pvpn::json::object());self.proxyAddress=S(listen.value("address","127.0.0.1")+":"+std::to_string(listen.value("port",7890)));[self.transport selectItemAtIndex:cfg.value("transport",cfg.contains("tls_proxy")?"tls":"wireguard")=="tls"?0:1];}catch(...){self.serverLabel.stringValue=@"请先导入配置";}
+    try{auto cfg=pvpn::json::parse(pvpn::read(C(Profile)));const bool secure=cfg.value("transport",cfg.contains("tls_proxy")?"tls":"wireguard")!="wireguard"; const int endpoint_port=secure&&cfg.contains("tls_proxy")?cfg.at("tls_proxy").value("port",24443):cfg.at("wireguard").at("port").get<int>(); self.serverLabel.stringValue=S(cfg.at("wireguard").at("server").get<std::string>()+":"+std::to_string(endpoint_port)+(secure?(cfg.value("transport","")=="quic"?" (QUIC)":" (TLS)"):""));auto listen=cfg.value("listen",pvpn::json::object());self.proxyAddress=S(listen.value("address","127.0.0.1")+":"+std::to_string(listen.value("port",7890)));[self.transport selectItemAtIndex:cfg.value("transport",cfg.contains("tls_proxy")?"tls":"wireguard")=="quic"?2:(cfg.value("transport",cfg.contains("tls_proxy")?"tls":"wireguard")=="tls"?0:1)];}catch(...){self.serverLabel.stringValue=@"请先导入配置";}
 }
 - (void)modeChanged:(id)sender {self.notice.stringValue=self.mode.selectedSegment==0?@"纯代理仅开放本机 HTTP / SOCKS5 端口；应用需配置使用该端口。":@"VPN / TUN 会接管系统流量；点击连接后确认，按配置决定隧道、直连与拦截。";}
 - (void)update:(const pvpn::json&)status {
     self.helperReady=YES;self.running=status.value("running",false);std::string state=status.value("state","idle");NSDictionary *names=@{@"idle":@"未连接",@"starting":@"正在启动",@"running":@"运行中",@"reconnecting":@"正在重连",@"error":@"连接异常"};
     const pid_t pid=status.value("pid",-1);if(self.activePID!=pid){self.activePID=pid;self.testResult=nil;}
     if(self.running){self.proxyAddress=S(status.value("proxy_address",C(self.proxyAddress)));auto server=status.value("server","");if(!server.empty())self.serverLabel.stringValue=S(server);}
-    self.transport.enabled=!(self.running||state=="reconnecting");if(self.running||state=="reconnecting")[self.transport selectItemAtIndex:status.value("transport","wireguard")=="tls"?0:1];
+    self.transport.enabled=!(self.running||state=="reconnecting");if(self.running||state=="reconnecting")[self.transport selectItemAtIndex:status.value("transport","wireguard")=="quic"?2:(status.value("transport","wireguard")=="tls"?0:1)];
     self.stateLabel.stringValue=names[S(state)] ?: S(state);self.stateLabel.textColor=self.running?NSColor.systemGreenColor:NSColor.labelColor;self.connectButton.title=self.running||state=="reconnecting"?@"断开":@"连接";self.mode.enabled=!(self.running||state=="reconnecting");if(self.running||state=="reconnecting")self.mode.selectedSegment=status.value("mode","proxy")=="vpn"?1:0;
     if(self.running&&self.networkWarning.length){self.stateLabel.stringValue=@"路由待处理";self.stateLabel.textColor=NSColor.systemOrangeColor;}
     long seconds=status.value("uptime",0L);self.timeLabel.stringValue=[NSString stringWithFormat:@"%02ld:%02ld:%02ld",seconds/3600,(seconds/60)%60,seconds%60];self.statusItem.button.title=self.running?@"VPN ●":@"VPN ○";
@@ -153,8 +153,8 @@ static void Save(NSString *path,const std::string& content){
 }
 - (void)disconnect:(id)sender {[self performRequest:{{"command","stop"}}];}
 - (void)startSelectedMode:(const std::string&)mode {
-    try{auto cfg=pvpn::json::parse(pvpn::read(C(Profile)));cfg["transport"]=self.transport.indexOfSelectedItem==0?"tls":"wireguard";
-        pvpn::require(cfg["transport"]!="tls"||cfg.contains("tls_proxy"),"请先导入 TLS 服务器配置。");
+    try{auto cfg=pvpn::json::parse(pvpn::read(C(Profile)));cfg["transport"]=self.transport.indexOfSelectedItem==2?"quic":(self.transport.indexOfSelectedItem==0?"tls":"wireguard");
+        pvpn::require(cfg["transport"]=="wireguard"||cfg.contains("tls_proxy"),"请先导入 TLS / QUIC 服务器配置。");
         pvpn::compile(cfg,pvpn::secret(C(Keyfile)),mode);Save(Profile,cfg.dump(2)+"\n");
         [self performRequest:{{"command","start"},{"mode",mode}}];
     }catch(const std::exception& e){[self alert:S(e.what())];}

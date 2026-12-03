@@ -61,16 +61,17 @@ def call(url, kind, action, values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=443)
+    parser.add_argument("--port", type=int, default=24443)
     parser.add_argument("--internal-port", type=int, default=443)
+    parser.add_argument("--protocol", choices=("TCP", "UDP"), default="TCP")
     parser.add_argument("--public-address")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--delete", action="store_true")
     args = parser.parse_args()
     if not (1 <= args.port <= 65535 and 1 <= args.internal_port <= 65535):
         parser.error("ports must be 1-65535")
-    label = "independentvpn-tls"
-    values = {"NewRemoteHost": "", "NewExternalPort": args.port, "NewProtocol": "TCP"}
+    label = "independentvpn-tls" if args.protocol == "TCP" else "independentvpn-quic"
+    values = {"NewRemoteHost": "", "NewExternalPort": args.port, "NewProtocol": args.protocol}
     stopped = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
     signal.signal(signal.SIGINT, lambda *_: stopped.set())
@@ -99,7 +100,7 @@ def main():
                 else:
                     call(url, kind, "AddPortMapping", {**values, "NewInternalPort": args.internal_port, "NewInternalClient": local, "NewEnabled": 1, "NewPortMappingDescription": label, "NewLeaseDuration": 600})
                     owned = url, kind, local
-                    print("TLS port mapping active; 600-second lease", flush=True)
+                    print(args.protocol + " port mapping active; 600-second lease", flush=True)
                 if args.once:
                     return
                 stopped.wait(60)

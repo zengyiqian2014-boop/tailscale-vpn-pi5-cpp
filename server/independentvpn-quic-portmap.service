@@ -1,0 +1,21 @@
+[Unit]
+Description=Independent VPN renewable QUIC port mapping
+After=network-online.target independentvpn-quic.service
+Wants=network-online.target
+Requires=independentvpn-quic.service
+[Service]
+User=pvpn-tls
+Group=pvpn-tls
+ExecStart=/usr/bin/python3 /usr/local/libexec/independentvpn/portmap.py --port 24443 --internal-port 8443 --protocol UDP
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+[Install]
+WantedBy=multi-user.target
